@@ -2,6 +2,7 @@
 const START = new Date(2026, 10, 9, 0, 0, 0);
 const DAY = 24 * 60 * 60 * 1000;
 const STORE_KEY = "ourMemories";
+const PHOTOS_KEY = "ourPhotos";
 
 const $ = (id) => document.getElementById(id);
 
@@ -130,6 +131,18 @@ function readLocal() {
   }
 }
 
+let localPhotos = null;
+function localPhotoMap() {
+  if (!localPhotos) {
+    try {
+      localPhotos = JSON.parse(localStorage.getItem(PHOTOS_KEY) || "{}");
+    } catch {
+      localPhotos = {};
+    }
+  }
+  return localPhotos;
+}
+
 function writeLocal(list) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(list));
@@ -160,6 +173,24 @@ const LocalStore = {
     writeLocal(list);
     this.cb(list);
   },
+  getPhoto: async (id) => localPhotoMap()[id] || null,
+  async putPhoto(id, data) {
+    const map = localPhotoMap();
+    map[id] = data;
+    try {
+      localStorage.setItem(PHOTOS_KEY, JSON.stringify(map));
+    } catch {
+      delete map[id];
+      throw new Error("quota");
+    }
+  },
+  async deletePhoto(id) {
+    const map = localPhotoMap();
+    delete map[id];
+    try {
+      localStorage.setItem(PHOTOS_KEY, JSON.stringify(map));
+    } catch {}
+  },
 };
 
 const CloudStore = {
@@ -184,19 +215,97 @@ const CloudStore = {
     }),
   update: (id, data) => db.collection("memories").doc(id).update(data),
   remove: (id) => db.collection("memories").doc(id).delete(),
+  // รูปแยกเก็บทีละรูปใน collection "photos" (Firestore จำกัด ~1MB ต่อรายการ)
+  getPhoto: (id) =>
+    db.collection("photos").doc(id).get().then((d) => (d.exists ? d.data().data : null)),
+  putPhoto: (id, data) => db.collection("photos").doc(id).set({ data }),
+  deletePhoto: (id) => db.collection("photos").doc(id).delete(),
 };
 
 const store = CLOUD ? CloudStore : LocalStore;
 
 /* ---------------- memories ---------------- */
+const MAX_PHOTOS = 10;
 let memories = [];
 let editingId = null;
+let editingOriginalIds = [];
 let viewingId = null;
-let pendingPhoto = null;
+let formPhotos = []; // [{ id|null, src, x, y, z }]
+let selectedPhoto = 0;
 
 const escapeHtml = (s) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ----- photos: แยกเก็บทีละรูป + cache ----- */
+const photoCache = new Map();
+
+// รองรับความทรงจำแบบเก่า (photo เดียวเก็บในตัว) และแบบใหม่ (photos หลายรูป)
+function photoEntries(m) {
+  if (Array.isArray(m.photos)) return m.photos;
+  if (m.photo) return [{ src: m.photo, x: 50, y: 50, z: 1 }];
+  return [];
+}
+
+async function getPhotoSrc(entry, from = store) {
+  if (entry.src) return entry.src;
+  if (photoCache.has(entry.id)) return photoCache.get(entry.id);
+  const src = await from.getPhoto(entry.id);
+  if (src) photoCache.set(entry.id, src);
+  return src;
+}
+
+const cropStyle = (p) => {
+  const x = p.x ?? 50;
+  const y = p.y ?? 50;
+  return `object-position:${x}% ${y}%;transform:scale(${p.z ?? 1});transform-origin:${x}% ${y}%`;
+};
+
+function photoImg(entry, cls, cropped = true) {
+  const style = cropped ? cropStyle(entry) : "";
+  return entry.src
+    ? `<img class="${cls}" src="${entry.src}" style="${style}" alt="" draggable="false">`
+    : `<img class="${cls}" data-pid="${entry.id}" style="${style}" alt="" draggable="false">`;
+}
+
+// เติม src ให้รูปที่ต้องโหลดจากที่เก็บ
+function hydratePhotos(root) {
+  root.querySelectorAll("img[data-pid]:not([src])").forEach((img) => {
+    getPhotoSrc({ id: img.dataset.pid })
+      .then((src) => { if (src) img.src = src; })
+      .catch(console.error);
+  });
+}
+
+// บันทึกรูปใหม่ลงที่เก็บ แล้วคืนรายการ { id, x, y, z }
+async function persistPhotos(list, target = store) {
+  const out = [];
+  for (const p of list) {
+    let id = p.id;
+    if (!id) {
+      id = newId();
+      await target.putPhoto(id, p.src);
+      if (target === store) photoCache.set(id, p.src);
+    }
+    out.push({ id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z * 100) / 100 });
+  }
+  return out;
+}
+
+// คัดลอกความทรงจำ (รวมรูป) จากแหล่งหนึ่งไปอีกแหล่ง — ใช้ตอนนำเข้า/ย้ายขึ้นออนไลน์
+async function copyMemory(m, from, to) {
+  const list = [];
+  const raw = Array.isArray(m.photos) ? m.photos : photoEntries(m);
+  for (const p of raw) {
+    const src = p.data || p.src || (p.id && (await from.getPhoto(p.id)));
+    if (src) list.push({ id: null, src, x: p.x ?? 50, y: p.y ?? 50, z: p.z ?? 1 });
+  }
+  const photos = await persistPhotos(list, to);
+  await to.add({ title: m.title || "", date: m.date, note: m.note || "", photos });
+}
+
+/* ----- sort + render ----- */
 const SORT_KEY = "ourMemoriesSort";
 let sortNewestFirst = true;
 try {
@@ -220,6 +329,18 @@ function updateSortButton() {
   $("sortBtn").innerHTML = sortNewestFirst
     ? '<span class="sort-arrow">↓</span> ใหม่ → เก่า'
     : '<span class="sort-arrow">↑</span> เก่า → ใหม่';
+}
+
+function cardPhotos(m) {
+  const entries = photoEntries(m);
+  if (!entries.length) return `<div class="ph">${sunflowerSVG(64, true)}</div>`;
+  const slides = entries.map((p, i) => photoImg(p, "slide" + (i === 0 ? " active" : ""))).join("");
+  const dots =
+    entries.length > 1
+      ? `<span class="ph-dots">${entries.map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</span>
+         <span class="ph-count">${entries.length} รูป</span>`
+      : "";
+  return `<div class="ph has-photo" data-count="${entries.length}" data-index="0">${slides}${dots}</div>`;
 }
 
 function renderMemories() {
@@ -250,7 +371,7 @@ function renderMemories() {
             .map(
               (m) => `
           <button class="polaroid" data-id="${m.id}">
-            <div class="ph" style="${m.photo ? `background-image:url(${m.photo})` : ""}">${m.photo ? "" : sunflowerSVG(64, true)}</div>
+            ${cardPhotos(m)}
             <h4>${escapeHtml(m.title)}</h4>
             <p>${thaiDate(new Date(m.date + "T00:00:00"))}</p>
           </button>`
@@ -260,8 +381,29 @@ function renderMemories() {
       </section>`
     )
     .join("");
+  hydratePhotos($("memories"));
 }
 
+function showSlide(ph, index) {
+  const slides = ph.querySelectorAll(".slide");
+  const dots = ph.querySelectorAll(".ph-dots i");
+  slides.forEach((s, i) => s.classList.toggle("active", i === index));
+  dots.forEach((d, i) => d.classList.toggle("on", i === index));
+  ph.dataset.index = index;
+}
+
+// สไลด์รูปบนการ์ดอัตโนมัติ (แต่ละการ์ดเหลื่อมจังหวะกัน)
+let slideTick = 0;
+function advanceCardSlides() {
+  slideTick++;
+  document.querySelectorAll(".ph[data-count]").forEach((ph, i) => {
+    const count = Number(ph.dataset.count);
+    if (count < 2 || (slideTick + i) % 3 !== 0) return;
+    showSlide(ph, (Number(ph.dataset.index) + 1) % count);
+  });
+}
+
+/* ----- image compression ----- */
 function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -272,10 +414,10 @@ function loadImage(file) {
   });
 }
 
-// ย่อรูปจนเล็กพอ (Firestore เก็บได้ไม่เกิน ~1MB ต่อความทรงจำ)
+// ย่อรูปจนเล็กพอ (Firestore เก็บได้ไม่เกิน ~1MB ต่อรูป)
 async function compressImage(file) {
   const img = await loadImage(file);
-  const steps = [[1000, 0.8], [850, 0.72], [700, 0.65], [560, 0.6], [440, 0.55]];
+  const steps = [[1200, 0.8], [1000, 0.75], [850, 0.7], [700, 0.65], [560, 0.6]];
   let out = "";
   for (const [maxSize, quality] of steps) {
     const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
@@ -284,48 +426,194 @@ async function compressImage(file) {
     canvas.height = Math.round(img.height * scale);
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     out = canvas.toDataURL("image/jpeg", quality);
-    if (out.length < 600000) break;
+    if (out.length < 700000) break;
   }
   return out;
 }
 
-function setPreview(src) {
-  pendingPhoto = src;
-  $("photoPreview").src = src || "";
-  $("photoPreview").hidden = !src;
-  $("photoPlaceholder").hidden = !!src;
+/* ----- form: หลายรูป + ปรับส่วนที่โชว์ ----- */
+function renderPhotoEditor() {
+  const has = formPhotos.length > 0;
+  $("photoPick").hidden = has;
+  $("cropFrame").hidden = !has;
+  $("cropTools").hidden = !has;
+  $("photoStrip").hidden = !has;
+
+  if (has) {
+    selectedPhoto = Math.min(selectedPhoto, formPhotos.length - 1);
+    const p = formPhotos[selectedPhoto];
+    $("cropImg").src = p.src;
+    $("cropImg").style.cssText = cropStyle(p);
+    $("cropZoom").value = p.z;
+    $("coverBtn").disabled = selectedPhoto === 0;
+  }
+
+  $("photoStrip").innerHTML =
+    formPhotos
+      .map(
+        (p, i) => `<button type="button" class="thumb${i === selectedPhoto ? " selected" : ""}" data-index="${i}">
+          <img src="${p.src}" style="${cropStyle(p)}" alt="" draggable="false">${i === 0 ? '<span class="cover-tag">รูปแรก</span>' : ""}
+        </button>`
+      )
+      .join("") +
+    (formPhotos.length < MAX_PHOTOS ? '<label class="thumb add-tile" for="photoInput">+</label>' : "");
 }
 
-function openForm(memory = null) {
+function updateCropPreview() {
+  const p = formPhotos[selectedPhoto];
+  $("cropImg").style.cssText = cropStyle(p);
+  const thumb = $("photoStrip").querySelector(`.thumb[data-index="${selectedPhoto}"] img`);
+  if (thumb) thumb.style.cssText = cropStyle(p);
+}
+
+async function openForm(memory = null) {
   editingId = memory ? memory.id : null;
   $("formTitle").textContent = memory ? "แก้ไขความทรงจำ" : "เพิ่มความทรงจำใหม่";
   $("fTitle").value = memory ? memory.title : "";
   $("fDate").value = memory ? memory.date : new Date().toLocaleDateString("en-CA");
   $("fNote").value = memory ? memory.note : "";
   $("photoInput").value = "";
-  setPreview(memory ? memory.photo : null);
+
+  const entries = memory ? photoEntries(memory) : [];
+  editingOriginalIds = entries.filter((e) => e.id).map((e) => e.id);
+  formPhotos = [];
+  for (const e of entries) {
+    const src = await getPhotoSrc(e).catch(() => null);
+    if (src) formPhotos.push({ id: e.id || null, src, x: e.x ?? 50, y: e.y ?? 50, z: e.z ?? 1 });
+  }
+  selectedPhoto = 0;
+  renderPhotoEditor();
   $("formModal").hidden = false;
   $("fTitle").focus();
+}
+
+function initPhotoEditor() {
+  $("photoInput").addEventListener("change", async (e) => {
+    const files = [...e.target.files].slice(0, MAX_PHOTOS - formPhotos.length);
+    if (e.target.files.length > files.length) alert(`ใส่ได้สูงสุด ${MAX_PHOTOS} รูปต่อความทรงจำนะ`);
+    const firstNew = formPhotos.length;
+    for (const file of files) {
+      try {
+        formPhotos.push({ id: null, src: await compressImage(file), x: 50, y: 50, z: 1 });
+      } catch {
+        alert(`โหลดรูป ${file.name} ไม่ได้ ข้ามไปก่อนนะ`);
+      }
+    }
+    if (formPhotos.length > firstNew) selectedPhoto = firstNew;
+    e.target.value = "";
+    renderPhotoEditor();
+  });
+
+  $("photoStrip").addEventListener("click", (e) => {
+    const t = e.target.closest(".thumb[data-index]");
+    if (!t) return;
+    selectedPhoto = Number(t.dataset.index);
+    renderPhotoEditor();
+  });
+
+  $("cropZoom").addEventListener("input", (e) => {
+    formPhotos[selectedPhoto].z = Number(e.target.value);
+    updateCropPreview();
+  });
+
+  $("coverBtn").addEventListener("click", () => {
+    const [p] = formPhotos.splice(selectedPhoto, 1);
+    formPhotos.unshift(p);
+    selectedPhoto = 0;
+    renderPhotoEditor();
+  });
+
+  $("removePhotoBtn").addEventListener("click", () => {
+    formPhotos.splice(selectedPhoto, 1);
+    selectedPhoto = Math.max(0, selectedPhoto - 1);
+    renderPhotoEditor();
+  });
+
+  // ลากในกรอบเพื่อเลือกส่วนของรูปที่จะโชว์
+  const frame = $("cropFrame");
+  let drag = null;
+  frame.addEventListener("pointerdown", (e) => {
+    const p = formPhotos[selectedPhoto];
+    drag = { x: e.clientX, y: e.clientY, px: p.x, py: p.y };
+    frame.setPointerCapture(e.pointerId);
+    frame.classList.add("dragging");
+  });
+  frame.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const p = formPhotos[selectedPhoto];
+    const rect = frame.getBoundingClientRect();
+    const k = 160 / p.z;
+    p.x = Math.min(100, Math.max(0, drag.px - ((e.clientX - drag.x) / rect.width) * k));
+    p.y = Math.min(100, Math.max(0, drag.py - ((e.clientY - drag.y) / rect.height) * k));
+    updateCropPreview();
+  });
+  const endDrag = () => { drag = null; frame.classList.remove("dragging"); };
+  frame.addEventListener("pointerup", endDrag);
+  frame.addEventListener("pointercancel", endDrag);
+}
+
+/* ----- view: ดูทีละรูป ----- */
+let viewerIndex = 0;
+let viewerCount = 0;
+
+function showViewer(index) {
+  if (!viewerCount) return;
+  viewerIndex = (index + viewerCount) % viewerCount;
+  $("viewerTrack").querySelectorAll("img").forEach((img, i) => img.classList.toggle("active", i === viewerIndex));
+  $("vDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", i === viewerIndex));
+  $("vCount").textContent = `${viewerIndex + 1} / ${viewerCount}`;
 }
 
 function openView(id) {
   const m = memories.find((x) => x.id === id);
   if (!m) return;
   viewingId = id;
-  $("vPhoto").hidden = !m.photo;
-  if (m.photo) $("vPhoto").src = m.photo;
+
+  const entries = photoEntries(m);
+  viewerCount = entries.length;
+  $("viewer").hidden = !viewerCount;
+  $("viewer").classList.toggle("single", viewerCount < 2);
+  $("viewerTrack").innerHTML = entries.map((p) => photoImg(p, "", false)).join("");
+  $("vDots").innerHTML = entries.map(() => "<i></i>").join("");
+  hydratePhotos($("viewerTrack"));
+  showViewer(0);
+
   $("vDate").textContent = thaiDate(new Date(m.date + "T00:00:00"));
   $("vTitle").textContent = m.title;
   $("vNote").textContent = m.note;
   $("viewModal").hidden = false;
 }
 
+function initViewer() {
+  $("vPrev").addEventListener("click", () => showViewer(viewerIndex - 1));
+  $("vNext").addEventListener("click", () => showViewer(viewerIndex + 1));
+  $("vDots").addEventListener("click", (e) => {
+    const dots = [...$("vDots").children];
+    const i = dots.indexOf(e.target);
+    if (i >= 0) showViewer(i);
+  });
+
+  // ปัดซ้าย/ขวาบนมือถือ
+  let startX = null;
+  $("viewerTrack").addEventListener("pointerdown", (e) => { startX = e.clientX; });
+  $("viewerTrack").addEventListener("pointerup", (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    startX = null;
+    if (Math.abs(dx) > 40) showViewer(viewerIndex + (dx < 0 ? 1 : -1));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ($("viewModal").hidden) return;
+    if (e.key === "ArrowLeft") showViewer(viewerIndex - 1);
+    if (e.key === "ArrowRight") showViewer(viewerIndex + 1);
+  });
+}
+
 function closeModals() {
   $("formModal").hidden = true;
   $("viewModal").hidden = true;
 }
-
-const cleanMemory = (m) => ({ title: m.title || "", date: m.date, note: m.note || "", photo: m.photo || null });
 
 function saveErrorMessage(err) {
   console.error(err);
@@ -334,7 +622,13 @@ function saveErrorMessage(err) {
   return "บันทึกไม่สำเร็จ ลองใหม่อีกครั้งนะ";
 }
 
+const deletePhotos = (ids) => Promise.all(ids.map((id) => store.deletePhoto(id).catch(console.error)));
+
 function initMemoryUI() {
+  initPhotoEditor();
+  initViewer();
+  setInterval(advanceCardSlides, 1300);
+
   $("addBtn").addEventListener("click", () => openForm());
 
   $("sortBtn").addEventListener("click", () => {
@@ -345,30 +639,25 @@ function initMemoryUI() {
     renderMemories();
   });
 
-  $("photoInput").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      setPreview(await compressImage(file));
-    } catch {
-      alert("โหลดรูปไม่ได้ ลองรูปอื่นนะ");
-    }
-  });
-
   $("memoryForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.submitter || $("memoryForm").querySelector("[type=submit]");
-    const data = cleanMemory({
-      title: $("fTitle").value.trim(),
-      date: $("fDate").value,
-      note: $("fNote").value.trim(),
-      photo: pendingPhoto,
-    });
-
     btn.disabled = true;
     try {
-      if (editingId) await store.update(editingId, data);
-      else await store.add(data);
+      const photos = await persistPhotos(formPhotos);
+      const data = {
+        title: $("fTitle").value.trim(),
+        date: $("fDate").value,
+        note: $("fNote").value.trim(),
+        photos,
+      };
+      if (editingId) {
+        await store.update(editingId, { ...data, photo: null });
+        const kept = new Set(photos.map((p) => p.id));
+        deletePhotos(editingOriginalIds.filter((id) => !kept.has(id)));
+      } else {
+        await store.add(data);
+      }
       closeModals();
       burstHearts();
     } catch (err) {
@@ -391,8 +680,10 @@ function initMemoryUI() {
 
   $("deleteBtn").addEventListener("click", async () => {
     if (!confirm("ลบความทรงจำนี้จริง ๆ เหรอ?")) return;
+    const m = memories.find((x) => x.id === viewingId);
     try {
       await store.remove(viewingId);
+      if (m) deletePhotos(photoEntries(m).filter((p) => p.id).map((p) => p.id));
       closeModals();
     } catch (err) {
       alert(saveErrorMessage(err));
@@ -405,15 +696,32 @@ function initMemoryUI() {
   );
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); });
 
-  // สำรอง / นำเข้า
-  $("exportBtn").addEventListener("click", () => {
-    const payload = { memories: memories.map(cleanMemory) };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `our-memories-${new Date().toLocaleDateString("en-CA")}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  // สำรอง / นำเข้า (ไฟล์รวมรูปทั้งหมด)
+  $("exportBtn").addEventListener("click", async () => {
+    const btn = $("exportBtn");
+    btn.disabled = true;
+    try {
+      const out = [];
+      for (const m of memories) {
+        const photos = [];
+        for (const p of photoEntries(m)) {
+          const data = await getPhotoSrc(p);
+          if (data) photos.push({ data, x: p.x ?? 50, y: p.y ?? 50, z: p.z ?? 1 });
+        }
+        out.push({ title: m.title, date: m.date, note: m.note || "", photos });
+      }
+      const blob = new Blob([JSON.stringify({ memories: out }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `our-memories-${new Date().toLocaleDateString("en-CA")}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (err) {
+      alert("สำรองข้อมูลไม่สำเร็จ ลองใหม่อีกครั้งนะ");
+      console.error(err);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   $("importInput").addEventListener("change", async (e) => {
@@ -423,7 +731,7 @@ function initMemoryUI() {
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data.memories)) throw new Error("format");
       if (!confirm(`เพิ่ม ${data.memories.length} ความทรงจำจากไฟล์นี้?`)) return;
-      for (const m of data.memories) await store.add(cleanMemory(m));
+      for (const m of data.memories) await copyMemory(m, store, store);
     } catch (err) {
       alert(err.message === "format" || err instanceof SyntaxError ? "ไฟล์ไม่ถูกต้องนะ" : saveErrorMessage(err));
     } finally {
@@ -438,7 +746,7 @@ async function migrateLocalToCloud() {
   if (!local.length || localStorage.getItem("ourMemoriesMigrated")) return;
   if (!confirm(`เจอความทรงจำ ${local.length} อันที่เคยบันทึกไว้ในเครื่องนี้ อัปโหลดขึ้นออนไลน์เลยไหม?`)) return;
   try {
-    for (const m of local) await CloudStore.add(cleanMemory(m));
+    for (const m of local) await copyMemory(m, LocalStore, CloudStore);
     localStorage.setItem("ourMemoriesMigrated", "1");
   } catch (err) {
     alert(saveErrorMessage(err));
@@ -814,6 +1122,8 @@ const ICONS = {
     <ellipse cx="51" cy="18.6" rx="2" ry="1.1" fill="#ffadc0" opacity=".85"/>
     <path d="M54.5 19.6q1.6 1 3 .2" stroke="#2d3b4a" stroke-width=".9" fill="none" stroke-linecap="round"/>
   </svg>`,
+  chevronLeft: () => line("M15 5l-7 7 7 7"),
+  chevronRight: () => line("M9 5l7 7-7 7"),
   pencil: () => line("M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3"),
   download: () => line("M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"),
   upload: () => line("M12 15.5V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14"),

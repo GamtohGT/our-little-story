@@ -129,11 +129,25 @@
     <form class="modal-box" id="memoryForm">
       <h3 id="formTitle">เพิ่มความทรงจำใหม่</h3>
 
-      <label class="photo-pick" id="photoPick">
-        <img id="photoPreview" alt="" hidden />
-        <span id="photoPlaceholder"><span class="i" data-i="camera"></span> เลือกรูป</span>
-        <input type="file" id="photoInput" accept="image/*" hidden />
-      </label>
+      <div class="photo-editor">
+        <label class="photo-pick" id="photoPick" for="photoInput">
+          <span id="photoPlaceholder"><span class="i" data-i="camera"></span> เลือกรูป (ได้หลายรูป)</span>
+        </label>
+        <div class="crop-frame" id="cropFrame" hidden>
+          <img id="cropImg" alt="" draggable="false" />
+          <span class="crop-hint">ลากเพื่อเลือกส่วนที่จะโชว์</span>
+        </div>
+        <div class="crop-tools" id="cropTools" hidden>
+          <label class="zoom-field">
+            <span>ซูม</span>
+            <input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" id="coverBtn">ตั้งเป็นรูปแรก</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-remove" id="removePhotoBtn">ลบรูปนี้</button>
+        </div>
+        <div class="photo-strip" id="photoStrip" hidden></div>
+        <input type="file" id="photoInput" accept="image/*" multiple hidden />
+      </div>
 
       <label class="field">
         <span>ชื่อความทรงจำ</span>
@@ -160,7 +174,13 @@
   <!-- View modal -->
   <div class="modal" id="viewModal" hidden>
     <div class="modal-box view-box">
-      <img id="vPhoto" alt="" />
+      <div class="viewer" id="viewer" hidden>
+        <div class="viewer-track" id="viewerTrack"></div>
+        <button type="button" class="viewer-nav prev" id="vPrev" aria-label="รูปก่อนหน้า"><span class="i" data-i="chevronLeft"></span></button>
+        <button type="button" class="viewer-nav next" id="vNext" aria-label="รูปถัดไป"><span class="i" data-i="chevronRight"></span></button>
+        <div class="viewer-dots" id="vDots"></div>
+        <span class="viewer-count" id="vCount"></span>
+      </div>
       <p class="v-date" id="vDate"></p>
       <h3 id="vTitle"></h3>
       <p class="v-note" id="vNote"></p>
