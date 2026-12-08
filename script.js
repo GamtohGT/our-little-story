@@ -145,7 +145,7 @@ const LocalStore = {
   },
   async add(data) {
     const list = readLocal();
-    list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data });
+    list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data, createdAt: Date.now() });
     writeLocal(list);
     this.cb(list);
   },
@@ -197,17 +197,67 @@ let pendingPhoto = null;
 const escapeHtml = (s) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const SORT_KEY = "ourMemoriesSort";
+let sortNewestFirst = true;
+try {
+  sortNewestFirst = localStorage.getItem(SORT_KEY) !== "oldest";
+} catch {}
+
+// เวลาที่กดบันทึก (ใช้เรียงความทรงจำที่วันที่ตรงกัน) — ยังไม่มีค่า = เพิ่งเพิ่ม ให้อยู่หลังสุด
+function addedAt(m) {
+  const t = m.createdAt;
+  if (t && typeof t.toMillis === "function") return t.toMillis();
+  if (typeof t === "number") return t;
+  return Infinity;
+}
+
+const monthLabel = (ym) => {
+  const [y, mo] = ym.split("-").map(Number);
+  return new Date(y, mo - 1, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+};
+
+function updateSortButton() {
+  $("sortBtn").innerHTML = sortNewestFirst
+    ? '<span class="sort-arrow">↓</span> ใหม่ → เก่า'
+    : '<span class="sort-arrow">↑</span> เก่า → ใหม่';
+}
+
 function renderMemories() {
-  const sorted = [...memories].sort((a, b) => b.date.localeCompare(a.date));
+  const dir = sortNewestFirst ? -1 : 1;
+  const sorted = [...memories].sort(
+    (a, b) => dir * a.date.localeCompare(b.date) || addedAt(a) - addedAt(b)
+  );
+
   $("emptyState").hidden = sorted.length > 0;
-  $("memories").innerHTML = sorted
+  $("sortBtn").hidden = sorted.length < 2;
+  updateSortButton();
+
+  // จัดกลุ่มตามเดือน
+  const groups = [];
+  for (const m of sorted) {
+    const ym = m.date.slice(0, 7);
+    if (!groups.length || groups[groups.length - 1].ym !== ym) groups.push({ ym, items: [] });
+    groups[groups.length - 1].items.push(m);
+  }
+
+  $("memories").innerHTML = groups
     .map(
-      (m) => `
-      <button class="polaroid" data-id="${m.id}">
-        <div class="ph" style="${m.photo ? `background-image:url(${m.photo})` : ""}">${m.photo ? "" : sunflowerSVG(64, true)}</div>
-        <h4>${escapeHtml(m.title)}</h4>
-        <p>${thaiDate(new Date(m.date + "T00:00:00"))}</p>
-      </button>`
+      (g) => `
+      <section class="month-group">
+        <h3 class="month-head">${monthLabel(g.ym)}<small>${g.items.length} ความทรงจำ</small></h3>
+        <div class="memory-grid">
+          ${g.items
+            .map(
+              (m) => `
+          <button class="polaroid" data-id="${m.id}">
+            <div class="ph" style="${m.photo ? `background-image:url(${m.photo})` : ""}">${m.photo ? "" : sunflowerSVG(64, true)}</div>
+            <h4>${escapeHtml(m.title)}</h4>
+            <p>${thaiDate(new Date(m.date + "T00:00:00"))}</p>
+          </button>`
+            )
+            .join("")}
+        </div>
+      </section>`
     )
     .join("");
 }
@@ -286,6 +336,14 @@ function saveErrorMessage(err) {
 
 function initMemoryUI() {
   $("addBtn").addEventListener("click", () => openForm());
+
+  $("sortBtn").addEventListener("click", () => {
+    sortNewestFirst = !sortNewestFirst;
+    try {
+      localStorage.setItem(SORT_KEY, sortNewestFirst ? "newest" : "oldest");
+    } catch {}
+    renderMemories();
+  });
 
   $("photoInput").addEventListener("change", async (e) => {
     const file = e.target.files[0];

@@ -276,7 +276,7 @@ body {
 }
 .memories-head .section-title { margin: 0; }
 
-.memories {
+.memory-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 18px;
@@ -755,7 +755,8 @@ body {
 @media (max-width: 640px) {
   .counter-grid { grid-template-columns: repeat(3, 1fr); }
   .card { padding: 22px 16px; }
-  .memories { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .memory-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .memories-actions { width: 100%; justify-content: center; }
   .memories-head { justify-content: center; }
   .sun { width: 160px; height: 160px; top: -34px; right: -34px; }
   .flower-field { height: 120px; }
@@ -790,3 +791,31 @@ body {
   cursor: pointer;
   padding: 0;
 }
+
+/* ---------- memories: sort + month groups ---------- */
+.memories-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn-sort { padding: 8px 16px; font-size: 0.85rem; }
+.btn-sort[hidden] { display: none; }
+.sort-arrow { font-family: "Fredoka", sans-serif; font-weight: 700; color: var(--sun-deep); }
+
+.month-group + .month-group { margin-top: 30px; }
+.month-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--seed);
+  margin-bottom: 18px;
+  padding-bottom: 8px;
+  border-bottom: 2px dashed var(--sun-soft);
+}
+.month-head::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  align-self: center;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c.8 5.6 3.1 8.6 9.5 10.5-6.4 1.9-8.7 4.9-9.5 10.5-.8-5.6-3.1-8.6-9.5-10.5C8.9 10.1 11.2 7.1 12 1.5z' fill='%23ffc93c'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.month-head small { font-size: 0.8rem; font-weight: 400; color: var(--text-soft); }
