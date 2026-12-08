@@ -278,7 +278,7 @@ body {
 
 .memory-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 18px;
 }
 .polaroid {
@@ -315,7 +315,18 @@ body {
   place-items: center;
   font-size: 2.5rem;
 }
-.polaroid h4 { margin-top: 10px; font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.polaroid { min-width: 0; }
+.polaroid h4 {
+  margin-top: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .polaroid p { font-size: 0.8rem; color: var(--text-soft); }
 
 .empty { text-align: center; color: var(--text-soft); padding: 24px 0; }
@@ -753,7 +764,9 @@ body {
 @media (max-width: 640px) {
   .counter-grid { grid-template-columns: repeat(3, 1fr); }
   .card { padding: 22px 16px; }
-  .memory-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .memory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .polaroid h4 { font-size: 0.9rem; }
+  .polaroid p { font-size: 0.72rem; }
   .memories-actions { width: 100%; justify-content: center; }
   .memories-head { justify-content: center; }
   .sun { width: 160px; height: 160px; top: -34px; right: -34px; }
