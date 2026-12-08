@@ -112,26 +112,121 @@ function renderMilestones() {
     .join("");
 }
 
+/* ---------------- storage: Firebase (ออนไลน์) หรือ localStorage (ในเครื่อง) ---------------- */
+const FB_CONFIG = window.FIREBASE_CONFIG;
+const CLOUD = !!(FB_CONFIG && FB_CONFIG.apiKey && window.firebase);
+let db = null;
+let auth = null;
+if (CLOUD) {
+  firebase.initializeApp(FB_CONFIG);
+  db = firebase.firestore();
+  auth = firebase.auth();
+}
+
+function readLocal() {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function writeLocal(list) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(list));
+  } catch {
+    throw new Error("quota");
+  }
+}
+
+const LocalStore = {
+  subscribe(cb) {
+    this.cb = cb;
+    cb(readLocal());
+  },
+  async add(data) {
+    const list = readLocal();
+    list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data });
+    writeLocal(list);
+    this.cb(list);
+  },
+  async update(id, data) {
+    const list = readLocal();
+    Object.assign(list.find((m) => m.id === id), data);
+    writeLocal(list);
+    this.cb(list);
+  },
+  async remove(id) {
+    const list = readLocal().filter((m) => m.id !== id);
+    writeLocal(list);
+    this.cb(list);
+  },
+  subscribeNames(cb) {
+    try {
+      const names = JSON.parse(localStorage.getItem(NAMES_KEY) || "null");
+      if (Array.isArray(names)) cb(names);
+    } catch {}
+  },
+  async saveNames(names) {
+    try {
+      localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+    } catch {}
+  },
+};
+
+const CloudStore = {
+  subscribe(cb) {
+    db.collection("memories").onSnapshot(
+      (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => {
+        console.error(err);
+        alert(
+          err.code === "permission-denied"
+            ? "บัญชีนี้ยังไม่ได้รับสิทธิ์ดูความทรงจำ (ตรวจอีเมลใน Firestore Rules นะ)"
+            : "โหลดความทรงจำไม่สำเร็จ ลองรีเฟรชอีกครั้งนะ"
+        );
+      }
+    );
+  },
+  add: (data) =>
+    db.collection("memories").add({
+      ...data,
+      by: auth.currentUser.email,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  update: (id, data) => db.collection("memories").doc(id).update(data),
+  remove: (id) => db.collection("memories").doc(id).delete(),
+  subscribeNames(cb) {
+    db.collection("meta").doc("names").onSnapshot(
+      (doc) => {
+        const names = doc.exists && doc.data().names;
+        if (Array.isArray(names)) cb(names);
+      },
+      (err) => console.error(err)
+    );
+  },
+  saveNames: (names) => db.collection("meta").doc("names").set({ names }),
+};
+
+const store = CLOUD ? CloudStore : LocalStore;
+
 /* ---------------- names ---------------- */
 function initNames() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(NAMES_KEY) || "null");
-    if (saved) {
-      $("name1").textContent = saved[0];
-      $("name2").textContent = saved[1];
-    }
-  } catch {}
+  const els = [$("name1"), $("name2")];
 
-  ["name1", "name2"].forEach((id) => {
-    const el = $(id);
+  store.subscribeNames((names) => {
+    els.forEach((el, i) => {
+      if (document.activeElement !== el && names[i]) el.textContent = names[i];
+    });
+  });
+
+  els.forEach((el, i) => {
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); el.blur(); }
     });
     el.addEventListener("blur", () => {
-      if (!el.textContent.trim()) el.textContent = id === "name1" ? "เธอ" : "เรา";
-      try {
-        localStorage.setItem(NAMES_KEY, JSON.stringify([$("name1").textContent.trim(), $("name2").textContent.trim()]));
-      } catch {}
+      if (!el.textContent.trim()) el.textContent = i === 0 ? "เธอ" : "เรา";
+      store.saveNames(els.map((x) => x.textContent.trim())).catch(console.error);
     });
   });
 }
@@ -141,24 +236,6 @@ let memories = [];
 let editingId = null;
 let viewingId = null;
 let pendingPhoto = null;
-
-function loadMemories() {
-  try {
-    memories = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
-  } catch {
-    memories = [];
-  }
-}
-
-function saveMemories() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(memories));
-    return true;
-  } catch {
-    alert("พื้นที่เก็บข้อมูลเต็มแล้ว ลองลบรูปเก่าบางรูป หรือสำรองข้อมูลไว้ก่อนนะ");
-    return false;
-  }
-}
 
 const escapeHtml = (s) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -178,26 +255,31 @@ function renderMemories() {
     .join("");
 }
 
-// ย่อรูปก่อนเก็บ เพื่อไม่ให้ localStorage เต็มเร็ว
-function compressImage(file, maxSize = 1000, quality = 0.8) {
+function loadImage(file) {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = reject;
-      img.onload = () => {
-        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = reject;
+    img.src = url;
   });
+}
+
+// ย่อรูปจนเล็กพอ (Firestore เก็บได้ไม่เกิน ~1MB ต่อความทรงจำ)
+async function compressImage(file) {
+  const img = await loadImage(file);
+  const steps = [[1000, 0.8], [850, 0.72], [700, 0.65], [560, 0.6], [440, 0.55]];
+  let out = "";
+  for (const [maxSize, quality] of steps) {
+    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    out = canvas.toDataURL("image/jpeg", quality);
+    if (out.length < 600000) break;
+  }
+  return out;
 }
 
 function setPreview(src) {
@@ -236,10 +318,16 @@ function closeModals() {
   $("viewModal").hidden = true;
 }
 
-function initMemories() {
-  loadMemories();
-  renderMemories();
+const cleanMemory = (m) => ({ title: m.title || "", date: m.date, note: m.note || "", photo: m.photo || null });
 
+function saveErrorMessage(err) {
+  console.error(err);
+  if (err && err.message === "quota") return "พื้นที่เก็บข้อมูลในเครื่องเต็มแล้ว ลองลบรูปเก่าบางรูป หรือสำรองข้อมูลไว้ก่อนนะ";
+  if (err && err.code === "permission-denied") return "บัญชีนี้ไม่มีสิทธิ์แก้ไขความทรงจำนะ";
+  return "บันทึกไม่สำเร็จ ลองใหม่อีกครั้งนะ";
+}
+
+function initMemoryUI() {
   $("addBtn").addEventListener("click", () => openForm());
 
   $("photoInput").addEventListener("change", async (e) => {
@@ -252,29 +340,27 @@ function initMemories() {
     }
   });
 
-  $("memoryForm").addEventListener("submit", (e) => {
+  $("memoryForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const data = {
+    const btn = e.submitter || $("memoryForm").querySelector("[type=submit]");
+    const data = cleanMemory({
       title: $("fTitle").value.trim(),
       date: $("fDate").value,
       note: $("fNote").value.trim(),
       photo: pendingPhoto,
-    };
-    const backup = JSON.stringify(memories);
+    });
 
-    if (editingId) {
-      Object.assign(memories.find((m) => m.id === editingId), data);
-    } else {
-      memories.push({ id: Date.now().toString(36), ...data });
+    btn.disabled = true;
+    try {
+      if (editingId) await store.update(editingId, data);
+      else await store.add(data);
+      closeModals();
+      burstHearts();
+    } catch (err) {
+      alert(saveErrorMessage(err));
+    } finally {
+      btn.disabled = false;
     }
-
-    if (!saveMemories()) {
-      memories = JSON.parse(backup);
-      return;
-    }
-    renderMemories();
-    closeModals();
-    burstHearts();
   });
 
   $("memories").addEventListener("click", (e) => {
@@ -288,25 +374,29 @@ function initMemories() {
     openForm(m);
   });
 
-  $("deleteBtn").addEventListener("click", () => {
+  $("deleteBtn").addEventListener("click", async () => {
     if (!confirm("ลบความทรงจำนี้จริง ๆ เหรอ?")) return;
-    memories = memories.filter((m) => m.id !== viewingId);
-    saveMemories();
-    renderMemories();
-    closeModals();
+    try {
+      await store.remove(viewingId);
+      closeModals();
+    } catch (err) {
+      alert(saveErrorMessage(err));
+    }
   });
 
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeModals));
-  document.querySelectorAll(".modal").forEach((m) =>
+  document.querySelectorAll(".modal:not(.login-gate)").forEach((m) =>
     m.addEventListener("click", (e) => { if (e.target === m) closeModals(); })
   );
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); });
 
   // สำรอง / นำเข้า
   $("exportBtn").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ names: [$("name1").textContent, $("name2").textContent], memories }, null, 2)], {
-      type: "application/json",
-    });
+    const payload = {
+      names: [$("name1").textContent, $("name2").textContent],
+      memories: memories.map(cleanMemory),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `our-memories-${new Date().toLocaleDateString("en-CA")}.json`;
@@ -319,21 +409,83 @@ function initMemories() {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.memories)) throw new Error();
-      if (!confirm(`นำเข้า ${data.memories.length} ความทรงจำ? (ข้อมูลปัจจุบันจะถูกแทนที่)`)) return;
-      memories = data.memories;
+      if (!Array.isArray(data.memories)) throw new Error("format");
+      if (!confirm(`เพิ่ม ${data.memories.length} ความทรงจำจากไฟล์นี้?`)) return;
+      for (const m of data.memories) await store.add(cleanMemory(m));
       if (Array.isArray(data.names)) {
         $("name1").textContent = data.names[0];
         $("name2").textContent = data.names[1];
-        localStorage.setItem(NAMES_KEY, JSON.stringify(data.names));
+        await store.saveNames(data.names);
       }
-      saveMemories();
-      renderMemories();
-    } catch {
-      alert("ไฟล์ไม่ถูกต้องนะ");
+    } catch (err) {
+      alert(err.message === "format" || err instanceof SyntaxError ? "ไฟล์ไม่ถูกต้องนะ" : saveErrorMessage(err));
     } finally {
       e.target.value = "";
     }
+  });
+}
+
+// ย้ายความทรงจำที่เคยเก็บในเครื่องนี้ขึ้นออนไลน์ (ถามครั้งเดียว)
+async function migrateLocalToCloud() {
+  const local = readLocal();
+  if (!local.length || localStorage.getItem("ourMemoriesMigrated")) return;
+  if (!confirm(`เจอความทรงจำ ${local.length} อันที่เคยบันทึกไว้ในเครื่องนี้ อัปโหลดขึ้นออนไลน์เลยไหม?`)) return;
+  try {
+    for (const m of local) await CloudStore.add(cleanMemory(m));
+    localStorage.setItem("ourMemoriesMigrated", "1");
+  } catch (err) {
+    alert(saveErrorMessage(err));
+  }
+}
+
+/* ---------------- login + start ---------------- */
+function startApp() {
+  initNames();
+  store.subscribe((list) => {
+    memories = list;
+    renderMemories();
+  });
+}
+
+function initAuth() {
+  initMemoryUI();
+
+  if (!CLOUD) {
+    $("syncStatus").textContent = "ตอนนี้เก็บความทรงจำไว้ในเครื่องนี้เท่านั้น";
+    startApp();
+    return;
+  }
+
+  $("loginFlower").innerHTML = sunflowerSVG(90, true);
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("loginBtn").disabled = true;
+    $("loginError").hidden = true;
+    try {
+      await auth.signInWithEmailAndPassword($("loginEmail").value.trim(), $("loginPassword").value);
+    } catch (err) {
+      console.error(err);
+      $("loginError").textContent =
+        err.code === "auth/too-many-requests"
+          ? "ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่นะ"
+          : "อีเมลหรือรหัสผ่านไม่ถูกต้องนะ";
+      $("loginError").hidden = false;
+    } finally {
+      $("loginBtn").disabled = false;
+    }
+  });
+
+  let started = false;
+  auth.onAuthStateChanged((user) => {
+    $("loginGate").hidden = !!user;
+    if (!user) return;
+    $("syncStatus").innerHTML = `ออนไลน์ · ${escapeHtml(user.email)} · <button type="button" class="link-btn" id="logoutBtn">ออกจากระบบ</button>`;
+    $("logoutBtn").addEventListener("click", () => auth.signOut().then(() => location.reload()));
+    if (started) return;
+    started = true;
+    startApp();
+    migrateLocalToCloud();
   });
 }
 
@@ -699,8 +851,7 @@ buildSea();
 setTimeout(dolphinJump, 3000);
 $("startDateText").textContent = thaiDate(START);
 buildSky();
-initNames();
-initMemories();
+initAuth();
 updateCounter();
 renderMilestones();
 setInterval(updateCounter, 1000);

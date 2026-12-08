@@ -770,3 +770,24 @@ body {
   .cloud, .shooting-star, .boat { display: none; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ---------- login + sync ---------- */
+.login-gate { z-index: 40; background: rgba(120, 170, 220, 0.35); backdrop-filter: blur(8px); }
+.login-box { text-align: center; max-width: 360px; }
+.login-flower { width: 90px; height: 90px; margin: -6px auto 0; animation: sway 3s ease-in-out infinite alternate; transform-origin: bottom center; }
+.login-sub { color: var(--text-soft); font-size: 0.9rem; margin-top: -8px; }
+.login-box .field { text-align: left; }
+.login-box .btn { width: 100%; padding: 12px; }
+.login-error { color: #e05561; font-size: 0.9rem; }
+.login-error[hidden] { display: none; }
+
+.sync-status { text-align: center; color: var(--text-soft); font-size: 0.8rem; margin-top: 14px; }
+.link-btn {
+  font: inherit;
+  color: #5a95c7;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}

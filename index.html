@@ -116,6 +116,7 @@
           <input type="file" id="importInput" accept="application/json" hidden />
         </label>
       </div>
+      <p class="sync-status" id="syncStatus"></p>
     </section>
 
     <footer class="footer"><span class="i" data-i="cloud"></span> made with <span class="i" data-i="heart"></span> &amp; <span class="i" data-i="sunflower"></span> for us <span class="i" data-i="clover"></span> <span class="i" data-i="star"></span></footer>
@@ -169,6 +170,29 @@
     </div>
   </div>
 
+  <!-- Login (ใช้เมื่อเชื่อม Firebase แล้ว) -->
+  <div class="modal login-gate" id="loginGate" hidden>
+    <form class="modal-box login-box" id="loginForm">
+      <div class="login-flower" id="loginFlower"></div>
+      <h3>ยินดีต้อนรับกลับมานะ</h3>
+      <p class="login-sub">เข้าสู่ระบบเพื่อดูความทรงจำของเรา</p>
+      <label class="field">
+        <span>อีเมล</span>
+        <input type="email" id="loginEmail" autocomplete="username" required />
+      </label>
+      <label class="field">
+        <span>รหัสผ่าน</span>
+        <input type="password" id="loginPassword" autocomplete="current-password" required />
+      </label>
+      <p class="login-error" id="loginError" hidden></p>
+      <button type="submit" class="btn btn-primary" id="loginBtn">เข้าสู่ระบบ <span class="i" data-i="heart"></span></button>
+    </form>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
