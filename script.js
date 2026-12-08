@@ -2,7 +2,6 @@
 const START = new Date(2026, 10, 9, 0, 0, 0);
 const DAY = 24 * 60 * 60 * 1000;
 const STORE_KEY = "ourMemories";
-const NAMES_KEY = "ourNames";
 
 const $ = (id) => document.getElementById(id);
 
@@ -161,17 +160,6 @@ const LocalStore = {
     writeLocal(list);
     this.cb(list);
   },
-  subscribeNames(cb) {
-    try {
-      const names = JSON.parse(localStorage.getItem(NAMES_KEY) || "null");
-      if (Array.isArray(names)) cb(names);
-    } catch {}
-  },
-  async saveNames(names) {
-    try {
-      localStorage.setItem(NAMES_KEY, JSON.stringify(names));
-    } catch {}
-  },
 };
 
 const CloudStore = {
@@ -196,40 +184,9 @@ const CloudStore = {
     }),
   update: (id, data) => db.collection("memories").doc(id).update(data),
   remove: (id) => db.collection("memories").doc(id).delete(),
-  subscribeNames(cb) {
-    db.collection("meta").doc("names").onSnapshot(
-      (doc) => {
-        const names = doc.exists && doc.data().names;
-        if (Array.isArray(names)) cb(names);
-      },
-      (err) => console.error(err)
-    );
-  },
-  saveNames: (names) => db.collection("meta").doc("names").set({ names }),
 };
 
 const store = CLOUD ? CloudStore : LocalStore;
-
-/* ---------------- names ---------------- */
-function initNames() {
-  const els = [$("name1"), $("name2")];
-
-  store.subscribeNames((names) => {
-    els.forEach((el, i) => {
-      if (document.activeElement !== el && names[i]) el.textContent = names[i];
-    });
-  });
-
-  els.forEach((el, i) => {
-    el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
-    });
-    el.addEventListener("blur", () => {
-      if (!el.textContent.trim()) el.textContent = i === 0 ? "เธอ" : "เรา";
-      store.saveNames(els.map((x) => x.textContent.trim())).catch(console.error);
-    });
-  });
-}
 
 /* ---------------- memories ---------------- */
 let memories = [];
@@ -392,10 +349,7 @@ function initMemoryUI() {
 
   // สำรอง / นำเข้า
   $("exportBtn").addEventListener("click", () => {
-    const payload = {
-      names: [$("name1").textContent, $("name2").textContent],
-      memories: memories.map(cleanMemory),
-    };
+    const payload = { memories: memories.map(cleanMemory) };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -412,11 +366,6 @@ function initMemoryUI() {
       if (!Array.isArray(data.memories)) throw new Error("format");
       if (!confirm(`เพิ่ม ${data.memories.length} ความทรงจำจากไฟล์นี้?`)) return;
       for (const m of data.memories) await store.add(cleanMemory(m));
-      if (Array.isArray(data.names)) {
-        $("name1").textContent = data.names[0];
-        $("name2").textContent = data.names[1];
-        await store.saveNames(data.names);
-      }
     } catch (err) {
       alert(err.message === "format" || err instanceof SyntaxError ? "ไฟล์ไม่ถูกต้องนะ" : saveErrorMessage(err));
     } finally {
@@ -440,7 +389,6 @@ async function migrateLocalToCloud() {
 
 /* ---------------- login + start ---------------- */
 function startApp() {
-  initNames();
   store.subscribe((list) => {
     memories = list;
     renderMemories();

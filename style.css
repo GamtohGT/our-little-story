@@ -128,7 +128,6 @@ body {
   outline: none;
   transition: background 0.2s;
 }
-.name:hover, .name:focus { background: #ffffffaa; }
 .heart-beat {
   display: inline-block;
   animation: beat 1.2s ease-in-out infinite;

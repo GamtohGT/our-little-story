@@ -1,10 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // อนุญาตเฉพาะอีเมลของเราสองคน — เปลี่ยนอีเมลที่สองเป็นของแฟน
+    // อนุญาตเฉพาะอีเมลของเราสองคน — ใส่อีเมลจริงตอนวางใน Firebase Console (ไม่เก็บอีเมลจริงไว้ใน repo สาธารณะ)
     function isUs() {
       return request.auth != null
-        && request.auth.token.email in ['gamtoh344@gmail.com', 'PARTNER_EMAIL@gmail.com'];
+        && request.auth.token.email in ['YOUR_EMAIL@gmail.com', 'PARTNER_EMAIL@gmail.com'];
     }
 
     match /{document=**} {
