@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Our Little Story</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.7-9.6-9.4C.9 8.2 2.9 4.2 6.7 4.2c2.2 0 3.7 1.2 5.3 3 1.6-1.8 3.1-3 5.3-3 3.8 0 5.8 4 4.3 7.4C19.5 16.3 12 21 12 21z' fill='white' stroke='%23f5b400' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="sky" id="sky" aria-hidden="true"></div>
+  <div class="sun" aria-hidden="true">
+    <svg viewBox="-100 -100 200 200">
+      <defs>
+        <radialGradient id="sunGrad" cx="38%" cy="32%" r="75%">
+          <stop offset="0" stop-color="#fff7c2"/>
+          <stop offset=".55" stop-color="#ffd84a"/>
+          <stop offset="1" stop-color="#ffbb1c"/>
+        </radialGradient>
+      </defs>
+      <g>
+        <path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(0)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(30)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(60)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(90)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(120)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(150)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(180)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(210)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(240)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(270)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(300)"/><path d="M-10 -66 Q0 -98 10 -66 Z" fill="#ffd54f" stroke="#ffc22e" stroke-width="2" stroke-linejoin="round" transform="rotate(330)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(15)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(45)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(75)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(105)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(135)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(165)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(195)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(225)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(255)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(285)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(315)"/><path d="M-6 -64 Q0 -82 6 -64 Z" fill="#ffe58a" transform="rotate(345)"/>
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="40s" repeatCount="indefinite"/>
+      </g>
+      <circle r="60" fill="#fff3b0" opacity=".55"/>
+      <g class="sun-body">
+        <circle r="52" fill="url(#sunGrad)" stroke="#ffc22e" stroke-width="2.5"/>
+        <ellipse cx="-17" cy="-24" rx="12" ry="7" fill="#fff" opacity=".45" transform="rotate(-30 -17 -24)"/>
+        <ellipse cx="-17" cy="-2" rx="4.6" ry="6.2" fill="#6b4220">
+          <animate attributeName="ry" values="6.2;6.2;0.8;6.2;6.2" keyTimes="0;.9;.94;.98;1" dur="5s" repeatCount="indefinite"/>
+        </ellipse>
+        <ellipse cx="17" cy="-2" rx="4.6" ry="6.2" fill="#6b4220">
+          <animate attributeName="ry" values="6.2;6.2;0.8;6.2;6.2" keyTimes="0;.9;.94;.98;1" dur="5s" repeatCount="indefinite"/>
+        </ellipse>
+        <circle cx="-15.5" cy="-4.5" r="1.6" fill="#fff"/>
+        <circle cx="18.5" cy="-4.5" r="1.6" fill="#fff"/>
+        <ellipse cx="-29" cy="10" rx="8" ry="5" fill="#ff9fb4" opacity=".7"/>
+        <ellipse cx="29" cy="10" rx="8" ry="5" fill="#ff9fb4" opacity=".7"/>
+        <path d="M-9 9 Q0 19 9 9" fill="none" stroke="#6b4220" stroke-width="3.4" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </div>
+  <div class="floaters" id="floaters" aria-hidden="true"></div>
+  <div class="sea" id="sea" aria-hidden="true">
+    <div class="wave wave-back"></div>
+    <div class="boat"><span class="i" data-i="boat"></span></div>
+    <div class="wave wave-mid"></div>
+    <div class="wave wave-front"></div>
+  </div>
+  <div class="flower-field" id="flowerField" aria-hidden="true"></div>
+  <div class="fx" id="fx" aria-hidden="true"></div>
+
+  <main class="container">
+    <!-- Hero -->
+    <header class="hero reveal">
+      <div class="hero-flower" id="heroFlower"></div>
+      <p class="hero-sub"><span class="i sunflower-spin" data-i="sunflower"></span> our little story <span class="i sunflower-spin" data-i="sunflower"></span></p>
+      <div class="cloud-banner">
+      <h1 class="hero-names">
+        <span class="name" id="name1" contenteditable="true" spellcheck="false">เธอ</span>
+        <span class="i heart-beat" data-i="heart"></span>
+        <span class="name" id="name2" contenteditable="true" spellcheck="false">เรา</span>
+      </h1>
+      </div>
+      <p class="hero-date">เริ่มคบกันตั้งแต่ <b id="startDateText"></b></p>
+      <p class="hint"><span class="i" data-i="pencil"></span> แตะที่ชื่อเพื่อแก้ไขได้นะ</p>
+    </header>
+
+    <!-- Counter -->
+    <section class="card counter-card reveal">
+      <h2 class="section-title">เราคบกันมาแล้ว</h2>
+      <div class="big-days">
+        <span id="totalDays">0</span>
+        <small>วัน</small>
+      </div>
+
+      <div class="counter-grid">
+        <div class="bubble"><span id="cYears">0</span><small>ปี</small></div>
+        <div class="bubble"><span id="cMonths">0</span><small>เดือน</small></div>
+        <div class="bubble"><span id="cDays">0</span><small>วัน</small></div>
+        <div class="bubble"><span id="cHours">0</span><small>ชั่วโมง</small></div>
+        <div class="bubble"><span id="cMinutes">0</span><small>นาที</small></div>
+        <div class="bubble"><span id="cSeconds">0</span><small>วินาที</small></div>
+      </div>
+    </section>
+
+    <!-- Love notes -->
+    <section class="card note-card reveal">
+      <h2 class="section-title">ข้อความถึงเธอ</h2>
+      <p class="love-note"><span id="loveNote"></span><span class="note-ico" id="loveIcon"></span><i class="caret"></i></p>
+    </section>
+
+    <!-- Milestones -->
+    <section class="card reveal">
+      <h2 class="section-title">วันสำคัญที่กำลังจะมาถึง</h2>
+      <ul class="milestones" id="milestones"></ul>
+    </section>
+
+    <!-- Memories -->
+    <section class="card reveal">
+      <div class="memories-head">
+        <h2 class="section-title">ความทรงจำของเรา</h2>
+        <button class="btn btn-primary" id="addBtn">+ เพิ่มความทรงจำ</button>
+      </div>
+
+      <div class="memories" id="memories"></div>
+      <p class="empty" id="emptyState">ยังไม่มีความทรงจำเลย มาเริ่มเก็บกันเถอะ <span class="i" data-i="sparkle"></span></p>
+
+      <div class="backup">
+        <button class="btn btn-ghost" id="exportBtn"><span class="i" data-i="download"></span> สำรองข้อมูล</button>
+        <label class="btn btn-ghost">
+          <span class="i" data-i="upload"></span> นำเข้าข้อมูล
+          <input type="file" id="importInput" accept="application/json" hidden />
+        </label>
+      </div>
+    </section>
+
+    <footer class="footer"><span class="i" data-i="cloud"></span> made with <span class="i" data-i="heart"></span> &amp; <span class="i" data-i="sunflower"></span> for us <span class="i" data-i="clover"></span> <span class="i" data-i="star"></span></footer>
+  </main>
+
+  <!-- Add / edit modal -->
+  <div class="modal" id="formModal" hidden>
+    <form class="modal-box" id="memoryForm">
+      <h3 id="formTitle">เพิ่มความทรงจำใหม่</h3>
+
+      <label class="photo-pick" id="photoPick">
+        <img id="photoPreview" alt="" hidden />
+        <span id="photoPlaceholder"><span class="i" data-i="camera"></span> เลือกรูป</span>
+        <input type="file" id="photoInput" accept="image/*" hidden />
+      </label>
+
+      <label class="field">
+        <span>ชื่อความทรงจำ</span>
+        <input type="text" id="fTitle" maxlength="60" placeholder="เช่น เดทแรกของเรา" required />
+      </label>
+
+      <label class="field">
+        <span>วันที่</span>
+        <input type="date" id="fDate" required />
+      </label>
+
+      <label class="field">
+        <span>เล่าให้ฟังหน่อย</span>
+        <textarea id="fNote" rows="3" maxlength="500" placeholder="วันนั้นเกิดอะไรขึ้นบ้าง..."></textarea>
+      </label>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close>ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึก <span class="i" data-i="heart"></span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- View modal -->
+  <div class="modal" id="viewModal" hidden>
+    <div class="modal-box view-box">
+      <img id="vPhoto" alt="" />
+      <p class="v-date" id="vDate"></p>
+      <h3 id="vTitle"></h3>
+      <p class="v-note" id="vNote"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-danger" id="deleteBtn">ลบ</button>
+        <button type="button" class="btn btn-ghost" id="editBtn">แก้ไข</button>
+        <button type="button" class="btn btn-primary" data-close>ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
